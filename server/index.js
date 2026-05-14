@@ -27,9 +27,11 @@ const buildRoutes = require('./routes/build')
 const deployRoutes = require('./routes/deploy')
 const settingsRoutes = require('./routes/settings')
 const logsRoutes = require('./routes/logs')
+const groupsRoutes = require('./routes/groups')
 
 // API Routes
 app.use('/api/repos', repoRoutes)
+app.use('/api/groups', groupsRoutes)
 app.use('/api/pull', pullRoutes)
 app.use('/api/build', buildRoutes)
 app.use('/api/deploy', deployRoutes)

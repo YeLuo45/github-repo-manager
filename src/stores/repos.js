@@ -112,6 +112,116 @@ export const useRepoStore = defineStore('repos', () => {
     }
   }
 
+  // Batch operations
+  async function batchPull(repoIds) {
+    try {
+      const res = await fetch('/api/repos/batch-pull', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repo_ids: repoIds })
+      })
+      const data = await res.json()
+      await fetchRepos()
+      return data
+    } catch (e) {
+      return { success: false, error: e.message }
+    }
+  }
+
+  async function batchBuild(repoIds) {
+    try {
+      const res = await fetch('/api/repos/batch-build', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repo_ids: repoIds })
+      })
+      const data = await res.json()
+      await fetchRepos()
+      return data
+    } catch (e) {
+      return { success: false, error: e.message }
+    }
+  }
+
+  async function batchDelete(repoIds) {
+    try {
+      const res = await fetch('/api/repos/batch-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repo_ids: repoIds })
+      })
+      const data = await res.json()
+      await fetchRepos()
+      return data
+    } catch (e) {
+      return { success: false, error: e.message }
+    }
+  }
+
+  async function batchMove(repoIds, targetGroup) {
+    try {
+      const res = await fetch('/api/repos/batch-move', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repo_ids: repoIds, target_group: targetGroup })
+      })
+      const data = await res.json()
+      await fetchRepos()
+      return data
+    } catch (e) {
+      return { success: false, error: e.message }
+    }
+  }
+
+  // Groups
+  async function fetchGroups() {
+    try {
+      const res = await fetch('/api/groups')
+      const data = await res.json()
+      return data
+    } catch (e) {
+      return { success: false, error: e.message }
+    }
+  }
+
+  async function createGroup(groupData) {
+    try {
+      const res = await fetch('/api/groups', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(groupData)
+      })
+      const data = await res.json()
+      return data
+    } catch (e) {
+      return { success: false, error: e.message }
+    }
+  }
+
+  async function updateGroup(id, groupData) {
+    try {
+      const res = await fetch(`/api/groups/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(groupData)
+      })
+      const data = await res.json()
+      return data
+    } catch (e) {
+      return { success: false, error: e.message }
+    }
+  }
+
+  async function deleteGroup(id) {
+    try {
+      const res = await fetch(`/api/groups/${id}`, { method: 'DELETE' })
+      const data = await res.json()
+      return data
+    } catch (e) {
+      return { success: false, error: e.message }
+    }
+  }
+
   return {
     repos,
     loading,
@@ -122,6 +232,14 @@ export const useRepoStore = defineStore('repos', () => {
     deleteRepo,
     pullRepo,
     buildRepo,
-    deployRepo
+    deployRepo,
+    batchPull,
+    batchBuild,
+    batchDelete,
+    batchMove,
+    fetchGroups,
+    createGroup,
+    updateGroup,
+    deleteGroup
   }
 })

@@ -257,4 +257,115 @@ router.get('/conflicts/all', (req, res) => {
   }
 })
 
+// Batch operations
+router.post('/batch-pull', async (req, res) => {
+  const db = getDb()
+  const { repo_ids } = req.body
+  
+  if (!repo_ids || !Array.isArray(repo_ids)) {
+    return res.status(400).json({ success: false, error: 'repo_ids array is required' })
+  }
+  
+  const results = []
+  for (const id of repo_ids) {
+    try {
+      const repo = db.prepare('SELECT * FROM repos WHERE id = ?').get(id)
+      if (repo) {
+        await gitService.pull(id)
+        results.push({ id, success: true })
+      } else {
+        results.push({ id, success: false, error: 'not found' })
+      }
+    } catch (e) {
+      results.push({ id, success: false, error: e.message })
+    }
+  }
+  
+  res.json({ success: true, data: results })
+})
+
+router.post('/batch-build', async (req, res) => {
+  const db = getDb()
+  const { repo_ids } = req.body
+  
+  if (!repo_ids || !Array.isArray(repo_ids)) {
+    return res.status(400).json({ success: false, error: 'repo_ids array is required' })
+  }
+  
+  const results = []
+  for (const id of repo_ids) {
+    try {
+      const repo = db.prepare('SELECT * FROM repos WHERE id = ?').get(id)
+      if (repo) {
+        const buildService = require('../services/build')
+        await buildService.build(id)
+        results.push({ id, success: true })
+      } else {
+        results.push({ id, success: false, error: 'not found' })
+      }
+    } catch (e) {
+      results.push({ id, success: false, error: e.message })
+    }
+  }
+  
+  res.json({ success: true, data: results })
+})
+
+router.post('/batch-delete', (req, res) => {
+  const db = getDb()
+  const { repo_ids } = req.body
+  
+  if (!repo_ids || !Array.isArray(repo_ids)) {
+    return res.status(400).json({ success: false, error: 'repo_ids array is required' })
+  }
+  
+  const results = []
+  for (const id of repo_ids) {
+    try {
+      const repo = db.prepare('SELECT * FROM repos WHERE id = ?').get(id)
+      if (repo) {
+        removeRepoJob(id)
+        db.prepare('DELETE FROM repos WHERE id = ?').run(id)
+        results.push({ id, success: true })
+      } else {
+        results.push({ id, success: false, error: 'not found' })
+      }
+    } catch (e) {
+      results.push({ id, success: false, error: e.message })
+    }
+  }
+  
+  res.json({ success: true, data: results })
+})
+
+router.post('/batch-move', (req, res) => {
+  const db = getDb()
+  const { repo_ids, target_group } = req.body
+  
+  if (!repo_ids || !Array.isArray(repo_ids)) {
+    return res.status(400).json({ success: false, error: 'repo_ids array is required' })
+  }
+  if (!target_group) {
+    return res.status(400).json({ success: false, error: 'target_group is required' })
+  }
+  
+  const results = []
+  const stmt = db.prepare('UPDATE repos SET group_name = ? WHERE id = ?')
+  for (const id of repo_ids) {
+    try {
+      const repo = db.prepare('SELECT * FROM repos WHERE id = ?').get(id)
+      if (repo) {
+        stmt.run(target_group, id)
+        results.push({ id, success: true })
+      } else {
+        results.push({ id, success: false, error: 'not found' })
+      }
+    } catch (e) {
+      results.push({ id, success: false, error: e.message })
+    }
+  }
+  
+  res.json({ success: true, data: results })
+})
+
 module.exports = router
