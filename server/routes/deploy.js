@@ -49,6 +49,17 @@ router.get('/logs/recent', (req, res) => {
   }
 })
 
+// Get deploy targets for a repo
+router.get('/:id/targets', (req, res) => {
+  try {
+    const targets = deployService.getTargets(req.params.id)
+    res.json({ success: true, data: targets })
+  } catch (error) {
+    log.error('Failed to get deploy targets:', error)
+    res.status(500).json({ success: false, error: error.message })
+  }
+})
+
 // Get active deploys
 router.get('/active', (req, res) => {
   const active = deployService.getActiveDeploys()

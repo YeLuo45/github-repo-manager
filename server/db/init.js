@@ -28,39 +28,7 @@ function initDb() {
   db = new Database(dbPath)
   db.pragma('journal_mode = WAL')
 
-  // Schema migrations
-  const migrations = [
-    { name: 'add_build_timeout', sql: `ALTER TABLE repos ADD COLUMN build_timeout INTEGER DEFAULT 3600000` },
-    { name: 'add_build_logs_started_at', sql: `ALTER TABLE build_logs ADD COLUMN started_at TEXT` },
-    { name: 'add_scheduled_task_logs', sql: `
-      CREATE TABLE IF NOT EXISTS scheduled_task_logs (
-        id TEXT PRIMARY KEY,
-        repo_id TEXT NOT NULL,
-        type TEXT NOT NULL,
-        status TEXT NOT NULL,
-        started_at TEXT,
-        ended_at TEXT,
-        result TEXT,
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (repo_id) REFERENCES repos(id) ON DELETE CASCADE
-      )
-    ` },
-  ]
-
-  for (const mig of migrations) {
-    try {
-      db.exec(mig.sql)
-      log.info(`Migration applied: ${mig.name}`)
-    } catch (e) {
-      if (e.message.includes('duplicate column') || e.message.includes('no such column')) {
-        // Column may already exist, skip
-      } else {
-        throw e
-      }
-    }
-  }
-
-  // Create tables
+  // Create tables first (base schema)
   db.exec(`
     -- Repositories table
     CREATE TABLE IF NOT EXISTS repos (
@@ -82,6 +50,7 @@ function initDb() {
       build_timeout INTEGER DEFAULT 3600000,
       deploy_path TEXT,
       deploy_type TEXT DEFAULT 'copy',
+      deploy_targets TEXT DEFAULT '[]',
       github_token TEXT,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
@@ -108,6 +77,7 @@ function initDb() {
       command TEXT,
       output TEXT,
       duration INTEGER,
+      started_at TEXT,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (repo_id) REFERENCES repos(id) ON DELETE CASCADE
     );
@@ -146,13 +116,65 @@ function initDb() {
       FOREIGN KEY (repo_id) REFERENCES repos(id) ON DELETE CASCADE
     );
 
+    -- Groups table
+    CREATE TABLE IF NOT EXISTS groups (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      parent_id TEXT,
+      sort_order INTEGER DEFAULT 0,
+      color TEXT DEFAULT '#4a90d9',
+      repo_ids TEXT DEFAULT '[]',
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (parent_id) REFERENCES groups(id) ON DELETE SET NULL
+    );
+
+    -- Build cache table
+    CREATE TABLE IF NOT EXISTS build_cache (
+      id TEXT PRIMARY KEY,
+      repo_id TEXT NOT NULL,
+      commit_hash TEXT NOT NULL,
+      artifact_path TEXT,
+      artifact_size INTEGER DEFAULT 0,
+      file_count INTEGER DEFAULT 0,
+      duration INTEGER,
+      status TEXT,
+      cached_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (repo_id) REFERENCES repos(id) ON DELETE CASCADE
+    );
+
     -- Create indexes
     CREATE INDEX IF NOT EXISTS idx_pull_logs_repo ON pull_logs(repo_id);
     CREATE INDEX IF NOT EXISTS idx_build_logs_repo ON build_logs(repo_id);
     CREATE INDEX IF NOT EXISTS idx_deploy_logs_repo ON deploy_logs(repo_id);
+    CREATE INDEX IF NOT EXISTS idx_build_cache_repo ON build_cache(repo_id);
+    CREATE INDEX IF NOT EXISTS idx_build_cache_commit ON build_cache(repo_id, commit_hash);
   `)
 
   log.info('Database tables created')
+
+  // Schema migrations (ALTER TABLE only - for existing installs)
+  const migrations = [
+    { name: 'add_build_timeout', sql: `ALTER TABLE repos ADD COLUMN build_timeout INTEGER DEFAULT 3600000` },
+    { name: 'add_build_logs_started_at', sql: `ALTER TABLE build_logs ADD COLUMN started_at TEXT` },
+    { name: 'add_parent_group_to_repos', sql: `ALTER TABLE repos ADD COLUMN parent_group TEXT DEFAULT 'default'` },
+    { name: 'add_repo_ids_to_groups', sql: `ALTER TABLE groups ADD COLUMN repo_ids TEXT DEFAULT '[]'` },
+    { name: 'add_deploy_targets', sql: `ALTER TABLE repos ADD COLUMN deploy_targets TEXT DEFAULT '[]'` },
+  ]
+
+  for (const mig of migrations) {
+    try {
+      db.exec(mig.sql)
+      log.info(`Migration applied: ${mig.name}`)
+    } catch (e) {
+      if (e.message.includes('duplicate column') || e.message.includes('no such column')) {
+        // Column may already exist, skip
+      } else {
+        throw e
+      }
+    }
+  }
+
+  log.info('Database migrations complete')
   return db
 }
 
