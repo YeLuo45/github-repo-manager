@@ -35,6 +35,51 @@
           构建/拉取失败时发送通知
         </label>
       </div>
+      <div class="form-group checkbox-group">
+        <label>
+          <input v-model="settings.email_enabled" type="checkbox" @change="saveSetting('email_enabled', settings.email_enabled ? '1' : '0')" />
+          启用邮件通知
+        </label>
+      </div>
+    </div>
+
+    <div class="settings-section" v-if="settings.email_enabled">
+      <h3>邮件配置</h3>
+      <div class="form-group">
+        <label>SMTP 服务器</label>
+        <input v-model="settings.email_host" type="text" placeholder="smtp.example.com" @blur="saveSetting('email_host', settings.email_host)" />
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>端口</label>
+          <input v-model.number="settings.email_port" type="number" placeholder="587" @blur="saveSetting('email_port', settings.email_port)" />
+        </div>
+        <div class="form-group checkbox-group" style="margin-top: 20px;">
+          <label>
+            <input v-model="settings.email_secure" type="checkbox" @change="saveSetting('email_secure', settings.email_secure ? '1' : '0')" />
+            使用 SSL/TLS
+          </label>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>用户名</label>
+        <input v-model="settings.email_user" type="text" placeholder="user@example.com" @blur="saveSetting('email_user', settings.email_user)" />
+      </div>
+      <div class="form-group">
+        <label>密码</label>
+        <input v-model="settings.email_pass" type="password" placeholder="password" @blur="saveSetting('email_pass', settings.email_pass)" />
+      </div>
+      <div class="form-group">
+        <label>发件人</label>
+        <input v-model="settings.email_from" type="text" placeholder="GitHub Repo Manager <noreply@example.com>" @blur="saveSetting('email_from', settings.email_from)" />
+      </div>
+      <div class="form-group">
+        <label>收件人</label>
+        <input v-model="settings.email_to" type="text" placeholder="admin@example.com" @blur="saveSetting('email_to', settings.email_to)" />
+      </div>
+      <div class="form-group">
+        <button @click="testEmail" class="btn btn-secondary">发送测试邮件</button>
+      </div>
     </div>
 
     <div class="settings-section">
@@ -61,7 +106,15 @@ import { ref, onMounted } from 'vue'
 const settings = ref({
   github_token: '',
   default_pull_interval: 30,
-  notify_on_failure: false
+  notify_on_failure: false,
+  email_enabled: false,
+  email_host: '',
+  email_port: 587,
+  email_secure: false,
+  email_user: '',
+  email_pass: '',
+  email_from: '',
+  email_to: ''
 })
 
 const saving = ref(false)
@@ -74,7 +127,15 @@ async function loadSettings() {
       settings.value = {
         github_token: data.data.github_token || '',
         default_pull_interval: parseInt(data.data.default_pull_interval) || 30,
-        notify_on_failure: data.data.notify_on_failure === '1'
+        notify_on_failure: data.data.notify_on_failure === '1',
+        email_enabled: data.data.email_enabled === '1',
+        email_host: data.data.email_host || '',
+        email_port: parseInt(data.data.email_port) || 587,
+        email_secure: data.data.email_secure === '1',
+        email_user: data.data.email_user || '',
+        email_pass: data.data.email_pass || '',
+        email_from: data.data.email_from || '',
+        email_to: data.data.email_to || ''
       }
     }
   } catch (e) {
@@ -114,6 +175,20 @@ function confirmClearLogs() {
   if (confirm('确定要清理所有日志吗？此操作不可撤销。')) {
     // Would call API to clear logs
     alert('日志清理功能开发中')
+  }
+}
+
+async function testEmail() {
+  try {
+    const res = await fetch('/api/settings/test-email', { method: 'POST' })
+    const data = await res.json()
+    if (data.success) {
+      alert('测试邮件已发送，请检查收件箱')
+    } else {
+      alert('发送失败: ' + data.error)
+    }
+  } catch (e) {
+    alert('发送测试邮件失败: ' + e.message)
   }
 }
 

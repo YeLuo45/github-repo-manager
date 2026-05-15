@@ -95,4 +95,21 @@ router.post('/batch', (req, res) => {
   }
 })
 
+// Test email configuration
+router.post('/test-email', async (req, res) => {
+  const notificationService = require('../services/notification')
+  
+  try {
+    const result = await notificationService.testEmail()
+    if (result.success) {
+      res.json({ success: true, message: 'Test email sent' })
+    } else {
+      res.status(400).json({ success: false, error: result.error })
+    }
+  } catch (error) {
+    log.error('Failed to send test email:', error)
+    res.status(500).json({ success: false, error: error.message })
+  }
+})
+
 module.exports = router
