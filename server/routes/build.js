@@ -80,4 +80,35 @@ router.delete('/:id', (req, res) => {
   res.json({ success: cancelled, message: cancelled ? 'Build cancellation requested' : 'Build not found or cannot be cancelled' })
 })
 
+// Get build stats
+router.get('/:id/stats', (req, res) => {
+  const days = parseInt(req.query.days) || 30
+  const stats = buildService.getBuildStats(req.params.id, days)
+  const history = buildService.getBuildHistory(req.params.id, days)
+  res.json({ success: true, data: { stats, history } })
+})
+
+// Get build cache list
+router.get('/:id/cache', (req, res) => {
+  const cache = buildService.getCacheList(req.params.id)
+  res.json({ success: true, data: cache })
+})
+
+// Clear build cache
+router.delete('/:id/cache', (req, res) => {
+  const result = buildService.clearCache(req.params.id)
+  res.json(result)
+})
+
+// Force fresh build (bypass cache)
+router.post('/:id/fresh', async (req, res) => {
+  try {
+    const result = await buildService.buildFresh(req.params.id)
+    res.json({ success: result.success, data: result })
+  } catch (error) {
+    log.error('Fresh build failed:', error)
+    res.status(500).json({ success: false, error: error.message })
+  }
+})
+
 module.exports = router

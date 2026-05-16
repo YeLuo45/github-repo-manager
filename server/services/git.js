@@ -4,6 +4,8 @@ const simpleGit = require('simple-git')
 const path = require('path')
 const log = require('electron-log')
 const fs = require('fs')
+const messageBus = require('./messageBus')
+const Events = require('../events')
 
 class GitService {
   constructor() {
@@ -182,6 +184,22 @@ class GitService {
         afterCommit.substring(0, 8),
         hasChanges ? `Updated: ${result.summary.changes} files changed` : 'Already up to date'
       )
+
+      // Emit repo:pulled event for event-driven architecture
+      messageBus.emit('repo:pulled', {
+        repoId,
+        branch: 'main',
+        commit: afterCommit.substring(0, 8),
+        hasChanges,
+        from: beforeCommit.substring(0, 8),
+        to: afterCommit.substring(0, 8)
+      })
+      messageBus.logEvent(`git-${repoId}-${id}`, {
+        event: Events.REPO_PULLED,
+        repoId,
+        hasChanges,
+        commit: afterCommit.substring(0, 8)
+      })
 
       return {
         success: true,

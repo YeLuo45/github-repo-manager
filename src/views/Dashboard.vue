@@ -162,13 +162,13 @@ onMounted(() => {
 }
 
 .stat-card {
-  background: #fff;
+  background: var(--stat-card-bg);
   border-radius: 8px;
   padding: 20px;
   display: flex;
   align-items: center;
   gap: 16px;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  box-shadow: var(--shadow-card);
 }
 
 .stat-icon {
@@ -179,12 +179,12 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   font-size: 24px;
-  background: #f0f0f0;
+  background: var(--stat-icon-bg);
 }
 
-.stat-card.success .stat-icon { background: #e8f5e9; color: #2e7d32; }
-.stat-card.warning .stat-icon { background: #fff3e0; color: #ef6c00; }
-.stat-card.error .stat-icon { background: #ffebee; color: #c62828; }
+.stat-card.success .stat-icon { background: var(--success-icon-bg); color: var(--success-color); }
+.stat-card.warning .stat-icon { background: var(--warning-icon-bg); color: var(--warning-color); }
+.stat-card.error .stat-icon { background: var(--error-icon-bg); color: var(--error-color); }
 
 .stat-info {
   display: flex;
@@ -194,12 +194,12 @@ onMounted(() => {
 .stat-value {
   font-size: 28px;
   font-weight: bold;
-  color: #333;
+  color: var(--text-primary);
 }
 
 .stat-label {
   font-size: 14px;
-  color: #666;
+  color: var(--text-secondary);
 }
 
 .dashboard-grid {
@@ -215,16 +215,16 @@ onMounted(() => {
 }
 
 .panel {
-  background: #fff;
+  background: var(--bg-secondary);
   border-radius: 8px;
   padding: 20px;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  box-shadow: var(--shadow-card);
 }
 
 .panel h3 {
   margin: 0 0 16px 0;
   font-size: 16px;
-  color: #333;
+  color: var(--text-primary);
 }
 
 .repo-status-list {
@@ -240,16 +240,16 @@ onMounted(() => {
   align-items: center;
   padding: 12px;
   border-radius: 6px;
-  background: #f9f9f9;
+  background: var(--activity-bg);
   gap: 12px;
 }
 
 .repo-status-item.error {
-  background: #ffebee;
+  background: var(--error-bg);
 }
 
 .repo-status-item.pulling, .repo-status-item.building, .repo-status-item.deploying {
-  background: #fff3e0;
+  background: var(--warning-bg);
 }
 
 .repo-info {
@@ -260,12 +260,12 @@ onMounted(() => {
 
 .repo-name {
   font-weight: 500;
-  color: #333;
+  color: var(--text-primary);
 }
 
 .repo-group {
   font-size: 12px;
-  color: #999;
+  color: var(--text-secondary);
 }
 
 .repo-meta {
@@ -278,7 +278,7 @@ onMounted(() => {
 
 .commit-hash {
   font-family: monospace;
-  background: #eee;
+  background: var(--commit-hash-bg);
   padding: 2px 6px;
   border-radius: 3px;
 }
@@ -290,9 +290,9 @@ onMounted(() => {
   font-weight: 500;
 }
 
-.status-badge.idle { background: #e8f5e9; color: #2e7d32; }
-.status-badge.pulling, .status-badge.building, .status-badge.deploying { background: #fff3e0; color: #ef6c00; }
-.status-badge.error { background: #ffebee; color: #c62828; }
+.status-badge.idle { background: var(--success-bg); color: var(--success-color); }
+.status-badge.pulling, .status-badge.building, .status-badge.deploying { background: var(--warning-bg); color: var(--warning-color); }
+.status-badge.error { background: var(--error-bg); color: var(--error-color); }
 
 .activity-list {
   display: flex;
@@ -307,7 +307,7 @@ onMounted(() => {
   align-items: center;
   padding: 10px;
   border-radius: 6px;
-  background: #f9f9f9;
+  background: var(--activity-bg);
   gap: 10px;
   font-size: 13px;
 }
@@ -317,24 +317,24 @@ onMounted(() => {
   border-radius: 4px;
   font-size: 10px;
   font-weight: bold;
-  background: #ddd;
-  color: #666;
+  background: var(--activity-type-bg);
+  color: var(--text-secondary);
 }
 
-.activity-item.pull .activity-type { background: #bbdefb; color: #1565c0; }
-.activity-item.build .activity-type { background: #ffe0b2; color: #e65100; }
-.activity-item.deploy .activity-type { background: #c8e6c9; color: #2e7d32; }
+.activity-item.pull .activity-type { background: var(--info-bg); color: var(--info-color); }
+.activity-item.build .activity-type { background: var(--warning-bg); color: var(--warning-color); }
+.activity-item.deploy .activity-type { background: var(--success-bg); color: var(--success-color); }
 
 .activity-message {
   flex: 1;
-  color: #333;
+  color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .activity-time {
-  color: #999;
+  color: var(--text-secondary);
   font-size: 12px;
 }
 

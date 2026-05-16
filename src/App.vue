@@ -1,36 +1,43 @@
 <template>
   <div class="app-container">
-    <aside class="sidebar" :class="{ collapsed: sidebarCollapsed }">
+    <!-- Mobile overlay -->
+    <div v-if="sidebarOpen && isMobile" class="sidebar-overlay" @click="sidebarOpen = false"></div>
+    
+    <aside class="sidebar" :class="{ collapsed: sidebarCollapsed || isMobile, 'mobile-open': sidebarOpen }">
       <div class="logo">
-        <span v-if="!sidebarCollapsed">GitHub Repo Manager</span>
-        <button @click="sidebarCollapsed = !sidebarCollapsed" class="collapse-btn">
-          {{ sidebarCollapsed ? '→' : '←' }}
+        <span v-if="!(sidebarCollapsed || isMobile)">GitHub Repo Manager</span>
+        <button @click="toggleSidebar" class="collapse-btn">
+          {{ sidebarCollapsed || isMobile ? '→' : '←' }}
         </button>
       </div>
       <nav class="nav-menu">
-        <router-link to="/" class="nav-item">
+        <router-link to="/" class="nav-item" @click="closeSidebarOnMobile">
           <span class="icon">📊</span>
-          <span v-if="!sidebarCollapsed">Dashboard</span>
+          <span v-if="!(sidebarCollapsed || isMobile)">Dashboard</span>
         </router-link>
-        <router-link to="/repos" class="nav-item">
+        <router-link to="/repos" class="nav-item" @click="closeSidebarOnMobile">
           <span class="icon">📦</span>
-          <span v-if="!sidebarCollapsed">仓库列表</span>
+          <span v-if="!(sidebarCollapsed || isMobile)">仓库列表</span>
         </router-link>
-        <router-link to="/logs" class="nav-item">
+        <router-link to="/logs" class="nav-item" @click="closeSidebarOnMobile">
           <span class="icon">📋</span>
-          <span v-if="!sidebarCollapsed">日志</span>
+          <span v-if="!(sidebarCollapsed || isMobile)">日志</span>
         </router-link>
-        <router-link to="/settings" class="nav-item">
+        <router-link to="/settings" class="nav-item" @click="closeSidebarOnMobile">
           <span class="icon">⚙️</span>
-          <span v-if="!sidebarCollapsed">设置</span>
+          <span v-if="!(sidebarCollapsed || isMobile)">设置</span>
         </router-link>
       </nav>
     </aside>
     
     <main class="main-content">
       <header class="top-bar">
+        <button v-if="isMobile" @click="sidebarOpen = true" class="hamburger-btn">☰</button>
         <h1 class="page-title">{{ pageTitle }}</h1>
         <div class="actions">
+          <button @click="themeStore.toggleTheme" class="theme-toggle" :title="themeStore.theme === 'light' ? '切换深色' : '切换浅色'">
+            {{ themeStore.theme === 'light' ? '🌙' : '☀️' }}
+          </button>
           <button @click="pullAll" class="btn btn-primary" :disabled="loading">
             拉取全部
           </button>
@@ -56,11 +63,15 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useRepoStore } from './stores/repos'
+import { useThemeStore } from './stores/theme'
 
 const route = useRoute()
 const repoStore = useRepoStore()
+const themeStore = useThemeStore()
 
 const sidebarCollapsed = ref(false)
+const sidebarOpen = ref(false)
+const isMobile = ref(false)
 const loading = ref(false)
 const alert = ref({ show: false, type: 'info', message: '' })
 
@@ -73,6 +84,24 @@ const pageTitle = computed(() => {
   }
   return titles[route.path] || 'GitHub Repo Manager'
 })
+
+function checkMobile() {
+  isMobile.value = window.innerWidth < 768
+}
+
+function toggleSidebar() {
+  if (isMobile.value) {
+    sidebarOpen.value = !sidebarOpen.value
+  } else {
+    sidebarCollapsed.value = !sidebarCollapsed.value
+  }
+}
+
+function closeSidebarOnMobile() {
+  if (isMobile.value) {
+    sidebarOpen.value = false
+  }
+}
 
 function showAlert(message, type = 'info') {
   alert.value = { show: true, type, message }
@@ -119,6 +148,8 @@ async function buildAll() {
 
 onMounted(() => {
   repoStore.fetchRepos()
+  checkMobile()
+  window.addEventListener('resize', checkMobile)
   
   // Listen for electron events
   if (window.electronAPI) {
@@ -132,6 +163,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('resize', checkMobile)
   if (window.electronAPI) {
     window.electronAPI.removeAllListeners('trigger-pull-all')
     window.electronAPI.removeAllListeners('trigger-build-all')

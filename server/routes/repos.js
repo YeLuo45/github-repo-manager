@@ -7,6 +7,9 @@ const fs = require('fs')
 const log = require('electron-log')
 const gitService = require('../services/git')
 const { updateRepoJob, removeRepoJob } = require('../jobs/scheduler')
+const pipelineOrchestrator = require('../services/pipelineOrchestrator')
+const messageBus = require('../services/messageBus')
+const unattendedScheduler = require('../jobs/unattendedScheduler')
 
 // Get all repositories
 router.get('/', (req, res) => {
@@ -16,8 +19,8 @@ router.get('/', (req, res) => {
     const repos = db.prepare(`
       SELECT id, name, url, type, group_name, clone_path, last_pull_time, 
              last_commit, status, pull_interval, pull_cron, auto_build,
-             build_command, build_working_dir, deploy_path, deploy_type,
-             created_at, updated_at
+             build_command, build_working_dir, deploy_path, deploy_type, deploy_targets,
+             auto_config, created_at, updated_at
       FROM repos
       ORDER BY created_at DESC
     `).all()
@@ -110,7 +113,7 @@ router.put('/:id', (req, res) => {
   const {
     name, url, type, group_name, pull_interval, pull_cron,
     auto_build, build_command, build_working_dir, build_env,
-    deploy_path, deploy_type, github_token
+    deploy_path, deploy_type, deploy_targets, github_token
   } = req.body
 
   try {
@@ -133,13 +136,14 @@ router.put('/:id', (req, res) => {
         build_env = COALESCE(?, build_env),
         deploy_path = COALESCE(?, deploy_path),
         deploy_type = COALESCE(?, deploy_type),
+        deploy_targets = COALESCE(?, deploy_targets),
         github_token = COALESCE(?, github_token),
         updated_at = datetime('now')
       WHERE id = ?
     `).run(
       name, url, type, group_name, pull_interval, pull_cron,
       auto_build, build_command, build_working_dir, build_env,
-      deploy_path, deploy_type, github_token,
+      deploy_path, deploy_type, deploy_targets, github_token,
       req.params.id
     )
 
@@ -255,6 +259,215 @@ router.get('/conflicts/all', (req, res) => {
     log.error('Failed to get all conflicts:', error)
     res.status(500).json({ success: false, error: error.message })
   }
+})
+
+// Update auto-mode settings for a repo
+router.put('/:id/auto-mode', (req, res) => {
+  const { id: repoId } = req.params
+  const {
+    enabled,
+    schedule,
+    dry_run,
+    stages,
+    notification
+  } = req.body
+
+  const db = getDb()
+  const repo = db.prepare('SELECT * FROM repos WHERE id = ?').get(repoId)
+
+  if (!repo) {
+    return res.status(404).json({ success: false, error: 'Repository not found' })
+  }
+
+  try {
+    // Build auto_config object
+    const autoConfig = {
+      enabled: enabled !== undefined ? enabled : false,
+      schedule: schedule || null,
+      dry_run: dry_run !== undefined ? dry_run : true,
+      stages: stages || {
+        build: { auto_confirm: false, timeout: 3600000 },
+        deploy: { auto_confirm: false, timeout: 1800000 }
+      },
+      notification: notification || {
+        on_success: true,
+        on_failure: true
+      }
+    }
+
+    db.prepare(`
+      UPDATE repos SET auto_config = ?, updated_at = datetime('now') WHERE id = ?
+    `).run(JSON.stringify(autoConfig), repoId)
+
+    // Update unattended scheduler
+    const updatedRepo = db.prepare('SELECT * FROM repos WHERE id = ?').get(repoId)
+    updatedRepo.auto_config = autoConfig
+    unattendedScheduler.updateRepo(updatedRepo)
+
+    res.json({ success: true, data: autoConfig })
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message })
+  }
+})
+
+// Get auto-mode settings for a repo
+router.get('/:id/auto-mode', (req, res) => {
+  const { id: repoId } = req.params
+
+  const db = getDb()
+  const repo = db.prepare('SELECT id, name, auto_config FROM repos WHERE id = ?').get(repoId)
+
+  if (!repo) {
+    return res.status(404).json({ success: false, error: 'Repository not found' })
+  }
+
+  let autoConfig = null
+  if (repo.auto_config) {
+    try {
+      autoConfig = typeof repo.auto_config === 'string' ? JSON.parse(repo.auto_config) : repo.auto_config
+    } catch (e) {
+      autoConfig = null
+    }
+  }
+
+  res.json({ success: true, data: autoConfig })
+})
+
+// Trigger full pipeline for a repo
+router.post('/:id/pipeline', async (req, res) => {
+  const { id: repoId } = req.params
+  const { skip_build, skip_deploy, dry_run, unattended } = req.body
+
+  const db = getDb()
+  const repo = db.prepare('SELECT * FROM repos WHERE id = ?').get(repoId)
+
+  if (!repo) {
+    return res.status(404).json({ success: false, error: 'Repository not found' })
+  }
+
+  try {
+    const pipelineId = await pipelineOrchestrator.runPipeline(repoId, {
+      skipBuild: skip_build,
+      skipDeploy: skip_deploy,
+      dry_run: dry_run || false,
+      unattended: unattended || false
+    })
+
+    res.json({ success: true, data: { pipelineId, repoId } })
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message })
+  }
+})
+
+// Batch operations
+router.post('/batch-pull', async (req, res) => {
+  const db = getDb()
+  const { repo_ids } = req.body
+  
+  if (!repo_ids || !Array.isArray(repo_ids)) {
+    return res.status(400).json({ success: false, error: 'repo_ids array is required' })
+  }
+  
+  const results = []
+  for (const id of repo_ids) {
+    try {
+      const repo = db.prepare('SELECT * FROM repos WHERE id = ?').get(id)
+      if (repo) {
+        await gitService.pull(id)
+        results.push({ id, success: true })
+      } else {
+        results.push({ id, success: false, error: 'not found' })
+      }
+    } catch (e) {
+      results.push({ id, success: false, error: e.message })
+    }
+  }
+  
+  res.json({ success: true, data: results })
+})
+
+router.post('/batch-build', async (req, res) => {
+  const db = getDb()
+  const { repo_ids } = req.body
+  
+  if (!repo_ids || !Array.isArray(repo_ids)) {
+    return res.status(400).json({ success: false, error: 'repo_ids array is required' })
+  }
+  
+  const results = []
+  for (const id of repo_ids) {
+    try {
+      const repo = db.prepare('SELECT * FROM repos WHERE id = ?').get(id)
+      if (repo) {
+        const buildService = require('../services/build')
+        await buildService.build(id)
+        results.push({ id, success: true })
+      } else {
+        results.push({ id, success: false, error: 'not found' })
+      }
+    } catch (e) {
+      results.push({ id, success: false, error: e.message })
+    }
+  }
+  
+  res.json({ success: true, data: results })
+})
+
+router.post('/batch-delete', (req, res) => {
+  const db = getDb()
+  const { repo_ids } = req.body
+  
+  if (!repo_ids || !Array.isArray(repo_ids)) {
+    return res.status(400).json({ success: false, error: 'repo_ids array is required' })
+  }
+  
+  const results = []
+  for (const id of repo_ids) {
+    try {
+      const repo = db.prepare('SELECT * FROM repos WHERE id = ?').get(id)
+      if (repo) {
+        removeRepoJob(id)
+        db.prepare('DELETE FROM repos WHERE id = ?').run(id)
+        results.push({ id, success: true })
+      } else {
+        results.push({ id, success: false, error: 'not found' })
+      }
+    } catch (e) {
+      results.push({ id, success: false, error: e.message })
+    }
+  }
+  
+  res.json({ success: true, data: results })
+})
+
+router.post('/batch-move', (req, res) => {
+  const db = getDb()
+  const { repo_ids, target_group } = req.body
+  
+  if (!repo_ids || !Array.isArray(repo_ids)) {
+    return res.status(400).json({ success: false, error: 'repo_ids array is required' })
+  }
+  if (!target_group) {
+    return res.status(400).json({ success: false, error: 'target_group is required' })
+  }
+  
+  const results = []
+  const stmt = db.prepare('UPDATE repos SET group_name = ? WHERE id = ?')
+  for (const id of repo_ids) {
+    try {
+      const repo = db.prepare('SELECT * FROM repos WHERE id = ?').get(id)
+      if (repo) {
+        stmt.run(target_group, id)
+        results.push({ id, success: true })
+      } else {
+        results.push({ id, success: false, error: 'not found' })
+      }
+    } catch (e) {
+      results.push({ id, success: false, error: e.message })
+    }
+  }
+  
+  res.json({ success: true, data: results })
 })
 
 module.exports = router
